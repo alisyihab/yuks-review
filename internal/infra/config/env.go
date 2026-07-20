@@ -38,7 +38,7 @@ func (l *EnvLoader) Load() (*domain.Config, error) {
 	}
 	model := os.Getenv("AI_MODEL")
 	if model == "" {
-		model = "llama-3.1-70b-versatile"
+		model = "llama-3.3-70b-versatile"
 	}
 
 	return &domain.Config{

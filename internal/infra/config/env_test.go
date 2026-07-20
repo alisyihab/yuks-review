@@ -34,13 +34,13 @@ func TestEnvLoader(t *testing.T) {
 		os.Setenv("PR_NUMBER", "42")
 		os.Setenv("REPO_NAME", "org/repo")
 		os.Setenv("COMMIT_SHA", "sha123")
-		os.Setenv("AI_MODEL", "llama-3.1-70b-versatile")
+		os.Setenv("AI_MODEL", "llama-3.3-70b-versatile")
 
 		cfg, err := loader.Load()
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
-		if cfg.GroqAPIKey != "gsk_test" || cfg.PRNumber != 42 || cfg.RepoName != "org/repo" || cfg.CommitSHA != "sha123" || cfg.AIModel != "llama-3.1-70b-versatile" {
+		if cfg.GroqAPIKey != "gsk_test" || cfg.PRNumber != 42 || cfg.RepoName != "org/repo" || cfg.CommitSHA != "sha123" || cfg.AIModel != "llama-3.3-70b-versatile" {
 			t.Errorf("config parsed incorrectly: %+v", cfg)
 		}
 	})
@@ -57,7 +57,7 @@ func TestEnvLoader(t *testing.T) {
 		if err != nil {
 			t.Fatalf("expected no error, got %v", err)
 		}
-		if cfg.AIModel != "llama-3.1-70b-versatile" {
+		if cfg.AIModel != "llama-3.3-70b-versatile" {
 			t.Errorf("expected default model, got %s", cfg.AIModel)
 		}
 	})
