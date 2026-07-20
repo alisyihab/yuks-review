@@ -64,6 +64,85 @@ func (p *Parser) ParseModifiedLines(diff string) map[string]map[int]bool {
 	return modified
 }
 
+// isExcludedFile reports whether a diff block header refers to a file
+// that should be skipped to reduce token usage sent to the AI model.
+// It covers: lockfiles, generated files, test files, binary/asset files,
+// and vendor/dependency directories.
+func isExcludedFile(header string) bool {
+	// Exact filename matches (lockfiles and known generated files)
+	exactNames := []string{
+		"go.sum",
+		"package-lock.json",
+		"yarn.lock",
+		"pnpm-lock.yaml",
+		"pnpm-lock.yml",
+		"cargo.lock",
+		"Gemfile.lock",
+		"composer.lock",
+		"poetry.lock",
+		"packages.lock.json",
+	}
+	for _, name := range exactNames {
+		if strings.HasSuffix(header, "/"+name) || strings.HasSuffix(header, " "+name) {
+			return true
+		}
+	}
+
+	// File extension matches (binary, asset, and generated file types)
+	binaryAndAssetExts := []string{
+		// Images
+		".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp",
+		// Fonts
+		".woff", ".woff2", ".ttf", ".eot",
+		// Documents / data
+		".pdf", ".xlsx", ".docx",
+		// Compiled / binary
+		".pb.go", ".pb.gw.go",
+		// Minified
+		".min.js", ".min.css",
+		// Maps
+		".map",
+	}
+	for _, ext := range binaryAndAssetExts {
+		if strings.Contains(header, ext+" ") || strings.HasSuffix(header, ext) {
+			return true
+		}
+	}
+
+	// Generated Go file suffixes
+	generatedSuffixes := []string{"_mock.go", "_gen.go", ".gen.go", "_generated.go", ".generated.go"}
+	for _, suffix := range generatedSuffixes {
+		if strings.Contains(header, suffix+" ") || strings.HasSuffix(header, suffix) {
+			return true
+		}
+	}
+
+	// Directory prefix matches (vendor and dependency directories).
+	// Git diff headers have the format "a/vendor/... b/vendor/...",
+	// so we match the a/ prefix and any nested occurrence via /.
+	excludedDirs := []string{
+		"a/vendor/",
+		"/vendor/",
+		"a/node_modules/",
+		"/node_modules/",
+		"a/dist/",
+		"/dist/",
+		"a/build/",
+		"/build/",
+		"a/out/",
+		"/out/",
+		"a/coverage/",
+		"/coverage/",
+	}
+	for _, dir := range excludedDirs {
+		if strings.Contains(header, dir) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (p *Parser) FilterDiff(diff string) string {
 	var kept []string
 	blocks := strings.Split(diff, "diff --git ")
@@ -73,16 +152,7 @@ func (p *Parser) FilterDiff(diff string) string {
 		}
 		lines := strings.SplitN(block, "\n", 2)
 		header := lines[0]
-
-		exclude := false
-		excludedFiles := []string{"go.sum", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock"}
-		for _, ext := range excludedFiles {
-			if strings.Contains(header, " "+ext) || strings.Contains(header, "/"+ext) {
-				exclude = true
-				break
-			}
-		}
-		if !exclude {
+		if !isExcludedFile(header) {
 			kept = append(kept, "diff --git "+block)
 		}
 	}

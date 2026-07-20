@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -23,9 +24,9 @@ index a1b2c3d..e5f6g7h 100644
 +	fmt.Println("Line 12 added")
 +	fmt.Println("Line 13 added")
  	fmt.Println("Line 14")`,
- 			expected: map[string]map[int]bool{
- 				"main.go": {12: true, 13: true},
- 			},
+			expected: map[string]map[int]bool{
+				"main.go": {12: true, 13: true},
+			},
 		},
 		{
 			name: "With deletion",
@@ -38,9 +39,9 @@ index a1b2c3d..e5f6g7h 100644
 -	fmt.Println("Line 11 deleted")
 +	fmt.Println("Line 11 replaced")
  	fmt.Println("Line 12")`,
- 			expected: map[string]map[int]bool{
- 				"main.go": {11: true},
- 			},
+			expected: map[string]map[int]bool{
+				"main.go": {11: true},
+			},
 		},
 		{
 			name: "Single line hunk",
@@ -51,9 +52,9 @@ index a1b2c3d..e5f6g7h 100644
 @@ -1 +1 @@
 -old line
 +new line`,
- 			expected: map[string]map[int]bool{
- 				"helper.go": {1: true},
- 			},
+			expected: map[string]map[int]bool{
+				"helper.go": {1: true},
+			},
 		},
 		{
 			name: "Multiple files",
@@ -71,10 +72,10 @@ diff --git a/b.go b/b.go
  line 20
 +line 21 added
  `,
- 			expected: map[string]map[int]bool{
- 				"a.go": {6: true},
- 				"b.go": {21: true},
- 			},
+			expected: map[string]map[int]bool{
+				"a.go": {6: true},
+				"b.go": {21: true},
+			},
 		},
 		{
 			name: "CRLF line endings, empty context lines, and hunk parse failure handling",
@@ -132,48 +133,72 @@ diff --git a/b.go b/b.go
 
 func TestFilterDiff(t *testing.T) {
 	parser := NewParser()
-	rawDiff := `diff --git a/main.go b/main.go
-index a1b2c3d..e5f6g7h 100644
---- a/main.go
-+++ b/main.go
-@@ -10,4 +10,6 @@ func main() {
- 	fmt.Println("Line 10")
- diff --git a/go.sum b/go.sum
- index a1b2c3d..e5f6g7h 100644
- --- a/go.sum
- +++ b/go.sum
- @@ -1 +1 @@
- -old sum
- +new sum
- diff --git a/package-lock.json b/package-lock.json
- index a1b2c3d..e5f6g7h 100644
- --- a/package-lock.json
- +++ b/package-lock.json
- @@ -1 +1 @@
- -old lock
- +new lock
- diff --git a/lib/utils.go b/lib/utils.go
- index a1b2c3d..e5f6g7h 100644
- --- a/lib/utils.go
- +++ b/lib/utils.go
- @@ -10,4 +10,6 @@ func util() {
- 	fmt.Println("util")`
 
-	expected := `diff --git a/main.go b/main.go
-index a1b2c3d..e5f6g7h 100644
---- a/main.go
-+++ b/main.go
-@@ -10,4 +10,6 @@ func main() {
- 	fmt.Println("Line 10")
- diff --git a/lib/utils.go b/lib/utils.go
- index a1b2c3d..e5f6g7h 100644
- --- a/lib/utils.go
- +++ b/lib/utils.go
- @@ -10,4 +10,6 @@ func util() {
- 	fmt.Println("util")`
-
-	filtered := parser.FilterDiff(rawDiff)
-	if filtered != expected {
-		t.Errorf("expected filtered diff to be:\n%s\n\ngot:\n%s", expected, filtered)
+	tests := []struct {
+		name     string
+		input    string
+		wantKept []string // file names expected to be kept
+		wantGone []string // file names expected to be removed
+	}{
+		{
+			name:     "Lockfiles are excluded",
+			input:    buildDiff("main.go", "go.sum", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock", "Gemfile.lock", "composer.lock", "poetry.lock"),
+			wantKept: []string{"main.go"},
+			wantGone: []string{"go.sum", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock", "Gemfile.lock", "composer.lock", "poetry.lock"},
+		},
+		{
+			name:     "Generated Go files are excluded",
+			input:    buildDiff("service.go", "service_mock.go", "schema_gen.go", "types.gen.go", "api_generated.go", "proto.generated.go", "proto.pb.go"),
+			wantKept: []string{"service.go"},
+			wantGone: []string{"service_mock.go", "schema_gen.go", "types.gen.go", "api_generated.go", "proto.generated.go", "proto.pb.go"},
+		},
+		{
+			name:     "Binary and asset files are excluded",
+			input:    buildDiff("index.ts", "logo.png", "icon.svg", "photo.jpg", "font.woff2", "bundle.min.js", "style.min.css", "source.map"),
+			wantKept: []string{"index.ts"},
+			wantGone: []string{"logo.png", "icon.svg", "photo.jpg", "font.woff2", "bundle.min.js", "style.min.css", "source.map"},
+		},
+		{
+			name:     "Vendor and build directories are excluded",
+			input:    buildDiff("app.go", "vendor/lib/util.go", "node_modules/pkg/index.js", "dist/bundle.js", "build/output.js", "coverage/lcov.info"),
+			wantKept: []string{"app.go"},
+			wantGone: []string{"vendor/lib/util.go", "node_modules/pkg/index.js", "dist/bundle.js", "build/output.js", "coverage/lcov.info"},
+		},
+		{
+			name:     "Normal source files are kept",
+			input:    buildDiff("main.go", "handler.go", "service.ts", "component.tsx", "README.md"),
+			wantKept: []string{"main.go", "handler.go", "service.ts", "component.tsx", "README.md"},
+			wantGone: []string{},
+		},
 	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := parser.FilterDiff(tt.input)
+			for _, f := range tt.wantKept {
+				if !strings.Contains(result, f) {
+					t.Errorf("expected %q to be kept in filtered diff, but it was removed", f)
+				}
+			}
+			for _, f := range tt.wantGone {
+				if strings.Contains(result, f) {
+					t.Errorf("expected %q to be excluded from filtered diff, but it was kept", f)
+				}
+			}
+		})
+	}
+}
+
+// buildDiff constructs a minimal synthetic diff containing the given file paths.
+func buildDiff(files ...string) string {
+	var sb strings.Builder
+	for _, f := range files {
+		sb.WriteString("diff --git a/" + f + " b/" + f + "\n")
+		sb.WriteString("--- a/" + f + "\n")
+		sb.WriteString("+++ b/" + f + "\n")
+		sb.WriteString("@@ -1 +1 @@\n")
+		sb.WriteString("-old\n")
+		sb.WriteString("+new\n")
+	}
+	return sb.String()
 }
