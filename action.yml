@@ -1,0 +1,33 @@
+name: 'Senvia AI Reviewer'
+description: 'Automatically reviews Pull Requests using Groq Llama 3.1 70B'
+inputs:
+  groq-api-key:
+    description: 'Groq API Key'
+    required: true
+  github-token:
+    description: 'GitHub token for writing reviews'
+    required: true
+    default: ${{ github.token }}
+  ai-model:
+    description: 'Groq Model to use'
+    required: false
+    default: 'llama-3.1-70b-versatile'
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.21'
+    - name: Run Reviewer CLI
+      shell: bash
+      env:
+        GROQ_API_KEY: ${{ inputs.groq-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO_NAME: ${{ github.repository }}
+        COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        AI_MODEL: ${{ inputs.ai-model }}
+      run: |
+        cd ${{ github.action_path }}
+        go run .
