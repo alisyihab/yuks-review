@@ -30,5 +30,6 @@ jobs:
 
       - name: Update floating v1 tag
         run: |
+          git fetch --tags
           git tag -f v1 ${{ needs.release-please.outputs.tag_name }}
           git push origin v1 --force
