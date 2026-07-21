@@ -48,32 +48,40 @@ func (m *mockAIClient) GetReviews(cfg *domain.Config, diff string) ([]domain.AIC
 }
 
 type mockGitHubClient struct {
-	diff              string
-	fetchErr          error
-	submittedComments []domain.AIComment
-	submitErr         error
-	submitCalled      bool
-	existingComments  []domain.ExistingComment
-	fetchCommentsErr  error
-	deletedCommentIDs []int64
+	diff               string
+	fetchErr           error
+	submittedComments  []domain.AIComment
+	submittedSummary   string
+	submitErr          error
+	submitCalled       bool
+	existingThreads    []domain.ReviewThread
+	fetchThreadsErr    error
+	resolvedThreadIDs  []string
+	unresolvedThreadID []string
 }
 
 func (m *mockGitHubClient) FetchPRDiff(cfg *domain.Config) (string, error) {
 	return m.diff, m.fetchErr
 }
 
-func (m *mockGitHubClient) SubmitPRReview(cfg *domain.Config, comments []domain.AIComment) error {
+func (m *mockGitHubClient) SubmitPRReview(cfg *domain.Config, comments []domain.AIComment, summaryBody string) error {
 	m.submitCalled = true
 	m.submittedComments = comments
+	m.submittedSummary = summaryBody
 	return m.submitErr
 }
 
-func (m *mockGitHubClient) FetchReviewComments(cfg *domain.Config) ([]domain.ExistingComment, error) {
-	return m.existingComments, m.fetchCommentsErr
+func (m *mockGitHubClient) FetchReviewThreads(cfg *domain.Config) ([]domain.ReviewThread, error) {
+	return m.existingThreads, m.fetchThreadsErr
 }
 
-func (m *mockGitHubClient) DeleteReviewComment(cfg *domain.Config, commentID int64) error {
-	m.deletedCommentIDs = append(m.deletedCommentIDs, commentID)
+func (m *mockGitHubClient) ResolveReviewThread(cfg *domain.Config, threadID string) error {
+	m.resolvedThreadIDs = append(m.resolvedThreadIDs, threadID)
+	return nil
+}
+
+func (m *mockGitHubClient) UnresolveReviewThread(cfg *domain.Config, threadID string) error {
+	m.unresolvedThreadID = append(m.unresolvedThreadID, threadID)
 	return nil
 }
 
@@ -126,6 +134,10 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		if gh.submittedComments[0].FilePath != "main.go" || gh.submittedComments[0].Line != 10 {
 			t.Errorf("unexpected submitted comment: %+v", gh.submittedComments[0])
+		}
+		// First review (no prior bot threads) attaches the summary banner.
+		if gh.submittedSummary != reviewSummaryBanner {
+			t.Errorf("expected summary banner on first review, got %q", gh.submittedSummary)
 		}
 	})
 
@@ -237,8 +249,8 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		gh := &mockGitHubClient{
 			diff: "raw diff content",
-			existingComments: []domain.ExistingComment{
-				{ID: 100, Path: "main.go", Line: 10, Body: "Fix this bug"},
+			existingThreads: []domain.ReviewThread{
+				{ThreadID: "T100", Path: "main.go", Line: 10, Body: "Fix this bug"},
 			},
 		}
 
@@ -255,9 +267,13 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		if gh.submittedComments[0].Line != 20 {
 			t.Errorf("expected submitted comment on line 20, got %d", gh.submittedComments[0].Line)
 		}
+		// Prior bot threads exist, so the banner is suppressed on this run.
+		if gh.submittedSummary != "" {
+			t.Errorf("expected no summary banner on subsequent review, got %q", gh.submittedSummary)
+		}
 	})
 
-	t.Run("Auto-resolve deletes outdated bot comments", func(t *testing.T) {
+	t.Run("Auto-resolve resolves outdated bot threads", func(t *testing.T) {
 		cl := &mockConfigLoader{cfg: defaultCfg}
 		dp := &mockDiffParser{
 			filteredDiff: "some filtered diff",
@@ -272,10 +288,10 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		gh := &mockGitHubClient{
 			diff: "raw diff content",
-			existingComments: []domain.ExistingComment{
-				{ID: 200, Path: "main.go", Line: 10, Body: "Still an issue"},
-				{ID: 201, Path: "helper.go", Line: 5, Body: "Old comment on fixed file"},
-				{ID: 202, Path: "main.go", Line: 99, Body: "Old comment on fixed line"},
+			existingThreads: []domain.ReviewThread{
+				{ThreadID: "T200", Path: "main.go", Line: 10, Body: "Still an issue"},
+				{ThreadID: "T201", Path: "helper.go", Line: 5, Body: "Old comment on fixed file"},
+				{ThreadID: "T202", Path: "main.go", Line: 99, Body: "Old comment on fixed line"},
 			},
 		}
 
@@ -285,13 +301,111 @@ func TestReviewUseCase_Execute(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		// Comments 201 and 202 should be deleted (outdated)
-		if len(gh.deletedCommentIDs) != 2 {
-			t.Fatalf("expected 2 deleted comments, got %d", len(gh.deletedCommentIDs))
+		// Threads 201 and 202 should be resolved (outdated)
+		if len(gh.resolvedThreadIDs) != 2 {
+			t.Fatalf("expected 2 resolved threads, got %d: %v", len(gh.resolvedThreadIDs), gh.resolvedThreadIDs)
 		}
-		// Comment 200 is still valid (main.go:10 is still modified) but is a duplicate
+		// Thread 200 is still valid (main.go:10 is still reproduced) but is a duplicate
 		if len(gh.submittedComments) != 0 {
 			t.Fatalf("expected 0 submitted comments (all duplicates), got %d", len(gh.submittedComments))
+		}
+	})
+
+	t.Run("Auto-resolve resolves fixed comment on still-modified line", func(t *testing.T) {
+		// A user commits a fix for a bot comment. The line stays part of the PR
+		// diff (still modified), but the fresh AI review no longer flags it.
+		// The stale thread must be auto-resolved.
+		cl := &mockConfigLoader{cfg: defaultCfg}
+		dp := &mockDiffParser{
+			filteredDiff: "some filtered diff",
+			modifiedLines: map[string]map[int]bool{
+				"main.go": {10: true},
+			},
+		}
+		ai := &mockAIClient{
+			// AI no longer reports any issue: the bug on line 10 was fixed.
+			comments: nil,
+		}
+		gh := &mockGitHubClient{
+			diff: "raw diff content",
+			existingThreads: []domain.ReviewThread{
+				{ThreadID: "T300", Path: "main.go", Line: 10, Body: "Fix this bug"},
+			},
+		}
+
+		u := NewReviewUseCase(cl, dp, ai, gh)
+		err := u.Execute()
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+
+		if len(gh.resolvedThreadIDs) != 1 || gh.resolvedThreadIDs[0] != "T300" {
+			t.Fatalf("expected thread T300 resolved, got %v", gh.resolvedThreadIDs)
+		}
+		if len(gh.submittedComments) != 0 {
+			t.Fatalf("expected 0 submitted comments, got %d", len(gh.submittedComments))
+		}
+	})
+
+	t.Run("Already-resolved thread is not re-resolved", func(t *testing.T) {
+		// An outdated thread already marked resolved must be left alone.
+		cl := &mockConfigLoader{cfg: defaultCfg}
+		dp := &mockDiffParser{
+			filteredDiff:  "some filtered diff",
+			modifiedLines: map[string]map[int]bool{"main.go": {10: true}},
+		}
+		ai := &mockAIClient{comments: nil}
+		gh := &mockGitHubClient{
+			diff: "raw diff content",
+			existingThreads: []domain.ReviewThread{
+				{ThreadID: "T400", Path: "main.go", Line: 10, Body: "Fix this bug", IsResolved: true},
+			},
+		}
+
+		u := NewReviewUseCase(cl, dp, ai, gh)
+		if err := u.Execute(); err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+
+		if len(gh.resolvedThreadIDs) != 0 {
+			t.Fatalf("expected no resolve calls, got %v", gh.resolvedThreadIDs)
+		}
+		if len(gh.unresolvedThreadID) != 0 {
+			t.Fatalf("expected no unresolve calls, got %v", gh.unresolvedThreadID)
+		}
+	})
+
+	t.Run("Regressed issue reopens a resolved thread", func(t *testing.T) {
+		// A previously resolved thread whose issue the AI flags again must be
+		// reopened (unresolved) rather than posted as a brand-new comment.
+		cl := &mockConfigLoader{cfg: defaultCfg}
+		dp := &mockDiffParser{
+			filteredDiff:  "some filtered diff",
+			modifiedLines: map[string]map[int]bool{"main.go": {10: true}},
+		}
+		ai := &mockAIClient{
+			comments: []domain.AIComment{
+				{FilePath: "main.go", Line: 10, Comment: "Fix this bug"},
+			},
+		}
+		gh := &mockGitHubClient{
+			diff: "raw diff content",
+			existingThreads: []domain.ReviewThread{
+				{ThreadID: "T500", Path: "main.go", Line: 10, Body: "Fix this bug", IsResolved: true},
+			},
+		}
+
+		u := NewReviewUseCase(cl, dp, ai, gh)
+		if err := u.Execute(); err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+
+		if len(gh.unresolvedThreadID) != 1 || gh.unresolvedThreadID[0] != "T500" {
+			t.Fatalf("expected thread T500 reopened, got %v", gh.unresolvedThreadID)
+		}
+		// The comment already exists (reopened), so nothing new is submitted.
+		if len(gh.submittedComments) != 0 {
+			t.Fatalf("expected 0 submitted comments, got %d", len(gh.submittedComments))
 		}
 	})
 }

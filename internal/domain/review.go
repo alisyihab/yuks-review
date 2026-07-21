@@ -25,15 +25,18 @@ type AIClient interface {
 
 type GitHubClient interface {
 	FetchPRDiff(cfg *Config) (string, error)
-	SubmitPRReview(cfg *Config, comments []AIComment) error
-	FetchReviewComments(cfg *Config) ([]ExistingComment, error)
-	DeleteReviewComment(cfg *Config, commentID int64) error
+	SubmitPRReview(cfg *Config, comments []AIComment, summaryBody string) error
+	FetchReviewThreads(cfg *Config) ([]ReviewThread, error)
+	ResolveReviewThread(cfg *Config, threadID string) error
+	UnresolveReviewThread(cfg *Config, threadID string) error
 }
 
-// ExistingComment represents a review comment already posted on a PR.
-type ExistingComment struct {
-	ID   int64
-	Path string
-	Line int
-	Body string
+// ReviewThread represents a bot-authored review thread already on a PR.
+// It is anchored to the thread's root comment (Path, Line, Body).
+type ReviewThread struct {
+	ThreadID   string
+	Path       string
+	Line       int
+	Body       string
+	IsResolved bool
 }
