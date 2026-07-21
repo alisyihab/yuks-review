@@ -75,8 +75,46 @@ func (u *ReviewUseCase) Execute() error {
 		}
 	}
 
+	// Fetch existing bot review comments for dedup and auto-resolve
+	existingComments, err := u.ghClient.FetchReviewComments(cfg)
+	if err != nil {
+		// Non-fatal: if we can't fetch existing comments, just submit all new ones
+		fmt.Printf("Warning: could not fetch existing comments: %v\n", err)
+		existingComments = nil
+	}
+
+	// Auto-resolve outdated: delete bot comments on lines no longer modified
+	for _, ec := range existingComments {
+		fileLines, fileExists := modifiedLines[ec.Path]
+		if !fileExists || !fileLines[ec.Line] {
+			fmt.Printf("Auto-resolving outdated comment on %s:%d\n", ec.Path, ec.Line)
+			if delErr := u.ghClient.DeleteReviewComment(cfg, ec.ID); delErr != nil {
+				fmt.Printf("Warning: failed to delete outdated comment %d: %v\n", ec.ID, delErr)
+			}
+		}
+	}
+
+	// Deduplicate: skip new comments where an identical one already exists
+	existingSet := make(map[string]bool)
+	for _, ec := range existingComments {
+		key := fmt.Sprintf("%s:%d:%s", ec.Path, ec.Line, ec.Body)
+		existingSet[key] = true
+	}
+
+	var newComments []domain.AIComment
+	for _, vc := range validComments {
+		key := fmt.Sprintf("%s:%d:%s", vc.FilePath, vc.Line, vc.Comment)
+		if existingSet[key] {
+			fmt.Printf("Skipping duplicate comment on %s:%d\n", vc.FilePath, vc.Line)
+			continue
+		}
+		newComments = append(newComments, vc)
+	}
+
+	fmt.Printf("New comments to submit: %d (skipped %d duplicates)\n", len(newComments), len(validComments)-len(newComments))
+
 	fmt.Println("Submitting review comments to GitHub...")
-	err = u.ghClient.SubmitPRReview(cfg, validComments)
+	err = u.ghClient.SubmitPRReview(cfg, newComments)
 	if err != nil {
 		return fmt.Errorf("failed to submit review: %w", err)
 	}

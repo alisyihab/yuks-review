@@ -26,4 +26,14 @@ type AIClient interface {
 type GitHubClient interface {
 	FetchPRDiff(cfg *Config) (string, error)
 	SubmitPRReview(cfg *Config, comments []AIComment) error
+	FetchReviewComments(cfg *Config) ([]ExistingComment, error)
+	DeleteReviewComment(cfg *Config, commentID int64) error
+}
+
+// ExistingComment represents a review comment already posted on a PR.
+type ExistingComment struct {
+	ID   int64
+	Path string
+	Line int
+	Body string
 }

@@ -113,3 +113,90 @@ func (c *Client) SubmitPRReview(cfg *domain.Config, aiComments []domain.AICommen
 	fmt.Printf("Successfully submitted review with %d comments.\n", len(comments))
 	return nil
 }
+
+func (c *Client) FetchReviewComments(cfg *domain.Config) ([]domain.ExistingComment, error) {
+	url := fmt.Sprintf("%s/repos/%s/pulls/%d/comments?per_page=100", c.baseURL, cfg.RepoName, cfg.PRNumber)
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+cfg.GitHubToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "senvia-reviewer-action")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("github api comments error %d: %s", resp.StatusCode, string(bodyBytes))
+	}
+
+	var rawComments []struct {
+		ID   int64  `json:"id"`
+		Path string `json:"path"`
+		Line *int   `json:"line"`
+		Body string `json:"body"`
+		User struct {
+			Login string `json:"login"`
+		} `json:"user"`
+	}
+
+	if err := json.Unmarshal(bodyBytes, &rawComments); err != nil {
+		return nil, fmt.Errorf("failed to parse review comments: %w", err)
+	}
+
+	// Only return comments from the bot user (github-actions[bot])
+	var result []domain.ExistingComment
+	for _, rc := range rawComments {
+		if rc.User.Login != "github-actions[bot]" {
+			continue
+		}
+		line := 0
+		if rc.Line != nil {
+			line = *rc.Line
+		}
+		result = append(result, domain.ExistingComment{
+			ID:   rc.ID,
+			Path: rc.Path,
+			Line: line,
+			Body: rc.Body,
+		})
+	}
+
+	fmt.Printf("Found %d existing bot review comments on PR.\n", len(result))
+	return result, nil
+}
+
+func (c *Client) DeleteReviewComment(cfg *domain.Config, commentID int64) error {
+	url := fmt.Sprintf("%s/repos/%s/pulls/comments/%d", c.baseURL, cfg.RepoName, commentID)
+	req, err := http.NewRequest("DELETE", url, nil)
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+cfg.GitHubToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "senvia-reviewer-action")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		bodyBytes, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("github api delete comment error %d: %s", resp.StatusCode, string(bodyBytes))
+	}
+
+	return nil
+}
