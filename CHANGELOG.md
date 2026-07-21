@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2](https://github.com/saranahq/senvia-reviewer/compare/v1.3.1...v1.3.2) (2026-07-21)
+
+
+### Bug Fixes
+
+* **review:** resolve/reopen bot threads instead of leaving stale comm… ([a9bcc1f](https://github.com/saranahq/senvia-reviewer/commit/a9bcc1fb7494df6ceb70243b843df13697f8f89d))
+* **review:** resolve/reopen bot threads instead of leaving stale comments ([a15b4af](https://github.com/saranahq/senvia-reviewer/commit/a15b4af551c924f16693c35bcc02f25d09358fb9))
+
 ## [1.3.1](https://github.com/saranahq/senvia-reviewer/compare/v1.3.0...v1.3.1) (2026-07-21)
 
 
