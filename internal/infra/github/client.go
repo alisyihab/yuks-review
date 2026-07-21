@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/senvia/senvia-reviewer/internal/domain"
@@ -154,10 +155,12 @@ func (c *Client) FetchReviewComments(cfg *domain.Config) ([]domain.ExistingComme
 		return nil, fmt.Errorf("failed to parse review comments: %w", err)
 	}
 
-	// Only return comments from the bot user (github-actions[bot])
+	// Only return comments from bot users (e.g., github-actions[bot], github-actions)
 	var result []domain.ExistingComment
 	for _, rc := range rawComments {
-		if rc.User.Login != "github-actions[bot]" {
+		loginLower := strings.ToLower(rc.User.Login)
+		isBot := strings.Contains(loginLower, "bot") || strings.HasPrefix(loginLower, "github-actions")
+		if !isBot {
 			continue
 		}
 		line := 0
