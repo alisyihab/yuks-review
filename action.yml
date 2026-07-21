@@ -12,6 +12,30 @@ inputs:
     description: 'Groq Model to use'
     required: false
     default: 'llama-3.3-70b-versatile'
+  language:
+    description: 'Language for review comments (e.g. en, id, or a full language name like "Japanese"). Defaults to English.'
+    required: false
+    default: 'en'
+  review-instructions:
+    description: 'Additional project-specific review guidelines appended to the system prompt (optional)'
+    required: false
+    default: ''
+  temperature:
+    description: 'Sampling temperature for the AI model, 0-2. Lower is more deterministic. Defaults to 0.'
+    required: false
+    default: '0'
+  exclude-paths:
+    description: 'Extra path patterns to exclude from review (comma or newline separated), on top of the built-in defaults'
+    required: false
+    default: ''
+  include-paths:
+    description: 'If set, only files matching these patterns are reviewed (whitelist; built-in default exclusions are bypassed). Comma or newline separated.'
+    required: false
+    default: ''
+  max-diff-tokens:
+    description: 'Maximum estimated tokens of diff content per AI request chunk. Defaults to 8000.'
+    required: false
+    default: '8000'
 runs:
   using: 'composite'
   steps:
@@ -28,6 +52,12 @@ runs:
         REPO_NAME: ${{ github.repository }}
         COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
         AI_MODEL: ${{ inputs.ai-model }}
+        LANGUAGE: ${{ inputs.language }}
+        REVIEW_INSTRUCTIONS: ${{ inputs.review-instructions }}
+        TEMPERATURE: ${{ inputs.temperature }}
+        EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
+        INCLUDE_PATHS: ${{ inputs.include-paths }}
+        MAX_DIFF_TOKENS: ${{ inputs.max-diff-tokens }}
       run: |
         cd ${{ github.action_path }}
         go run .

@@ -24,6 +24,8 @@
 - 📦 **Diff Chunking** — Splits large diffs into token-safe chunks to handle PRs of any size
 - 🚫 **Noise Filtering** — Excludes lockfiles, generated code, binary assets, vendor directories, documentation, and markdown files
 - 🎯 **Hallucination Guard** — Filters out AI comments on lines that weren't actually modified
+- 🌐 **Configurable Reviews** — Set the comment `language`, append project-specific `review-instructions`, tune `temperature`, control which paths are reviewed (`exclude-paths` / `include-paths`), and size the diff budget (`max-diff-tokens`)
+- 🔁 **Resilient Requests** — Automatically retries transient Groq failures (rate limits & 5xx) with backoff
 
 ## 🚀 Quick Start
 
@@ -64,6 +66,12 @@ That's it! Every PR will now get an AI-powered code review. 🎉
 | `groq-api-key` | Your [Groq API Key](https://console.groq.com/keys) | ✅ | — |
 | `github-token` | GitHub token for posting reviews | ❌ | `${{ github.token }}` |
 | `ai-model` | Groq model to use | ❌ | `llama-3.3-70b-versatile` |
+| `language` | Language for review comments — a code (`en`, `id`) or a full name (e.g. `Japanese`) | ❌ | `en` |
+| `review-instructions` | Extra project-specific guidelines appended to the reviewer's system prompt | ❌ | — |
+| `temperature` | Sampling temperature (`0`–`2`); lower is more deterministic and keeps deduplication stable | ❌ | `0` |
+| `exclude-paths` | Extra path patterns to exclude, on top of the built-in defaults (comma or newline separated) | ❌ | — |
+| `include-paths` | Whitelist — if set, only matching files are reviewed and the built-in exclusions are bypassed (comma or newline separated) | ❌ | — |
+| `max-diff-tokens` | Maximum estimated tokens of diff content per AI request chunk | ❌ | `8000` |
 
 ### Example with Custom Model
 
@@ -74,6 +82,20 @@ That's it! Every PR will now get an AI-powered code review. 🎉
     groq-api-key: ${{ secrets.GROQ_API_KEY }}
     github-token: ${{ secrets.GITHUB_TOKEN }}
     ai-model: llama-3.1-8b-instant
+```
+
+### Example with Language & Custom Instructions
+
+```yaml
+- name: Run AI Code Reviewer
+  uses: saranahq/senvia-reviewer@v1
+  with:
+    groq-api-key: ${{ secrets.GROQ_API_KEY }}
+    language: id
+    temperature: 0
+    review-instructions: |
+      Prioritize security issues and SQL injection.
+      Flag any missing error handling in Go code.
 ```
 
 ### Getting a Groq API Key
@@ -125,7 +147,7 @@ PR Opened / Push
         │
         ▼
 ┌─────────────────┐
-│  Chunk Diff      │───→ Split into ≤8000 token chunks
+│  Chunk Diff      │───→ Split into token-safe chunks (max-diff-tokens)
 └───────┬─────────┘
         │
         ▼
@@ -173,6 +195,18 @@ The following are automatically excluded from review to save tokens and reduce n
 | **Generated Code** | `*_mock.go`, `*_gen.go`, `*.pb.go`, `*.min.js`, `*.min.css` |
 | **Vendor / Deps** | `vendor/`, `node_modules/`, `dist/`, `build/`, `out/` |
 | **Documentation** | `.codesight/`, `docs/`, `*.md` |
+
+Customize this with `exclude-paths` (add more patterns) or `include-paths` (whitelist — only matching files are reviewed, and the defaults above are bypassed so you can, for example, opt documentation back in):
+
+```yaml
+- uses: saranahq/senvia-reviewer@v1
+  with:
+    groq-api-key: ${{ secrets.GROQ_API_KEY }}
+    exclude-paths: |
+      internal/migrations/
+      testdata/
+    max-diff-tokens: 12000
+```
 
 ## 🧪 Running Tests
 

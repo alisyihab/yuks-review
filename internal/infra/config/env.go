@@ -2,8 +2,10 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/senvia/senvia-reviewer/internal/domain"
 )
@@ -41,12 +43,74 @@ func (l *EnvLoader) Load() (*domain.Config, error) {
 		model = "llama-3.3-70b-versatile"
 	}
 
+	// Language for review comments. Defaults to English when unset.
+	language := os.Getenv("LANGUAGE")
+	if language == "" {
+		language = "en"
+	}
+
+	// Optional project-specific guidelines appended to the system prompt.
+	reviewInstructions := os.Getenv("REVIEW_INSTRUCTIONS")
+
+	// Sampling temperature. Defaults to 0 (most deterministic), which keeps
+	// review output stable across runs so deduplication stays reliable.
+	temperature := 0.0
+	if tempStr := os.Getenv("TEMPERATURE"); tempStr != "" {
+		t, err := strconv.ParseFloat(tempStr, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid TEMPERATURE: %s", tempStr)
+		}
+		if math.IsNaN(t) || t < 0 || t > 2 {
+			return nil, fmt.Errorf("TEMPERATURE must be between 0 and 2, got %s", tempStr)
+		}
+		temperature = t
+	}
+
+	// Additional path patterns to exclude, and an optional whitelist. Both are
+	// comma- or newline-separated and default to empty.
+	excludePaths := parseList(os.Getenv("EXCLUDE_PATHS"))
+	includePaths := parseList(os.Getenv("INCLUDE_PATHS"))
+
+	// Maximum estimated tokens of diff content per AI request. Defaults to 8000.
+	maxDiffTokens := 8000
+	if tokStr := os.Getenv("MAX_DIFF_TOKENS"); tokStr != "" {
+		n, err := strconv.Atoi(tokStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MAX_DIFF_TOKENS: %s", tokStr)
+		}
+		if n <= 0 {
+			return nil, fmt.Errorf("MAX_DIFF_TOKENS must be greater than 0, got %s", tokStr)
+		}
+		maxDiffTokens = n
+	}
+
 	return &domain.Config{
-		GroqAPIKey:  groqKey,
-		GitHubToken: ghToken,
-		PRNumber:    prNum,
-		RepoName:    repo,
-		CommitSHA:   sha,
-		AIModel:     model,
+		GroqAPIKey:         groqKey,
+		GitHubToken:        ghToken,
+		PRNumber:           prNum,
+		RepoName:           repo,
+		CommitSHA:          sha,
+		AIModel:            model,
+		Language:           language,
+		ReviewInstructions: reviewInstructions,
+		Temperature:        temperature,
+		ExcludePaths:       excludePaths,
+		IncludePaths:       includePaths,
+		MaxDiffTokens:      maxDiffTokens,
 	}, nil
+}
+
+// parseList splits a comma- or newline-separated string into a slice of
+// trimmed, non-empty entries. It returns nil when the input yields no entries.
+func parseList(raw string) []string {
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '\n' || r == '\r'
+	})
+	var out []string
+	for _, f := range fields {
+		if trimmed := strings.TrimSpace(f); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
