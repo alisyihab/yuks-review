@@ -43,9 +43,21 @@ func (u *ReviewUseCase) Execute() error {
 	}
 
 	fmt.Println("Sending diff to AI Client for review...")
-	aiComments, err := u.aiClient.GetReviews(cfg, filteredDiff)
-	if err != nil {
-		return fmt.Errorf("failed to get review: %w", err)
+
+	// Split diff into chunks that fit within the token limit.
+	// Reserve ~4000 tokens for the system prompt + response, leaving ~8000 for diff content.
+	const maxDiffTokens = 8000
+	diffChunks := u.diffParser.ChunkDiff(filteredDiff, maxDiffTokens)
+	fmt.Printf("Diff split into %d chunk(s) for review.\n", len(diffChunks))
+
+	var aiComments []domain.AIComment
+	for i, chunk := range diffChunks {
+		fmt.Printf("Reviewing chunk %d/%d...\n", i+1, len(diffChunks))
+		comments, err := u.aiClient.GetReviews(cfg, chunk)
+		if err != nil {
+			return fmt.Errorf("failed to get review for chunk %d: %w", i+1, err)
+		}
+		aiComments = append(aiComments, comments...)
 	}
 
 	// Filter out comments that are on unmodified lines (mitigate AI hallucinations)

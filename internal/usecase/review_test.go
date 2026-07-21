@@ -29,6 +29,13 @@ func (m *mockDiffParser) FilterDiff(diff string) string {
 	return m.filteredDiff
 }
 
+func (m *mockDiffParser) ChunkDiff(diff string, maxTokens int) []string {
+	if diff == "" {
+		return nil
+	}
+	return []string{diff}
+}
+
 type mockAIClient struct {
 	comments []domain.AIComment
 	err      error

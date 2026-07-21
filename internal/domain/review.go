@@ -16,6 +16,7 @@ type GitHubComment struct {
 type DiffParser interface {
 	ParseModifiedLines(diff string) map[string]map[int]bool
 	FilterDiff(diff string) string
+	ChunkDiff(diff string, maxTokens int) []string
 }
 
 type AIClient interface {

@@ -117,7 +117,7 @@ func isExcludedFile(header string) bool {
 		}
 	}
 
-	// Directory prefix matches (vendor and dependency directories).
+	// Directory prefix matches (vendor, dependency, and documentation directories).
 	// Git diff headers have the format "a/vendor/... b/vendor/...",
 	// so we match the a/ prefix and any nested occurrence via /.
 	excludedDirs := []string{
@@ -133,11 +133,21 @@ func isExcludedFile(header string) bool {
 		"/out/",
 		"a/coverage/",
 		"/coverage/",
+		// Auto-generated documentation and planning docs
+		"a/.codesight/",
+		"/.codesight/",
+		"a/docs/",
+		"/docs/",
 	}
 	for _, dir := range excludedDirs {
 		if strings.Contains(header, dir) {
 			return true
 		}
+	}
+
+	// Markdown files (documentation, READMEs, changelogs)
+	if strings.Contains(header, ".md ") || strings.HasSuffix(header, ".md") {
+		return true
 	}
 
 	return false
@@ -157,4 +167,61 @@ func (p *Parser) FilterDiff(diff string) string {
 		}
 	}
 	return strings.Join(kept, "")
+}
+
+// estimateTokens provides a conservative token count estimate.
+// Uses 1 token ≈ 4 characters, which is the standard approximation.
+func estimateTokens(s string) int {
+	return len(s) / 4
+}
+
+// ChunkDiff splits a filtered diff into multiple chunks, each staying
+// under maxTokens. It splits along "diff --git" boundaries so each
+// chunk contains complete file diffs. If a single file diff exceeds
+// maxTokens, it is truncated to fit.
+func (p *Parser) ChunkDiff(diff string, maxTokens int) []string {
+	if estimateTokens(diff) <= maxTokens {
+		return []string{diff}
+	}
+
+	blocks := strings.Split(diff, "diff --git ")
+	var chunks []string
+	currentChunk := ""
+
+	for _, block := range blocks {
+		if strings.TrimSpace(block) == "" {
+			continue
+		}
+		fullBlock := "diff --git " + block
+
+		// If a single file block is too large, truncate it
+		if estimateTokens(fullBlock) > maxTokens {
+			// Flush current chunk first
+			if strings.TrimSpace(currentChunk) != "" {
+				chunks = append(chunks, currentChunk)
+				currentChunk = ""
+			}
+			// Truncate to fit within budget (leave room for prompt overhead)
+			maxChars := maxTokens * 4
+			truncated := fullBlock[:maxChars] + "\n... [truncated due to size]\n"
+			chunks = append(chunks, truncated)
+			continue
+		}
+
+		// Check if adding this block would exceed the budget
+		if estimateTokens(currentChunk+fullBlock) > maxTokens {
+			if strings.TrimSpace(currentChunk) != "" {
+				chunks = append(chunks, currentChunk)
+			}
+			currentChunk = fullBlock
+		} else {
+			currentChunk += fullBlock
+		}
+	}
+
+	if strings.TrimSpace(currentChunk) != "" {
+		chunks = append(chunks, currentChunk)
+	}
+
+	return chunks
 }

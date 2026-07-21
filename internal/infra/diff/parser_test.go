@@ -166,9 +166,15 @@ func TestFilterDiff(t *testing.T) {
 		},
 		{
 			name:     "Normal source files are kept",
-			input:    buildDiff("main.go", "handler.go", "service.ts", "component.tsx", "README.md"),
-			wantKept: []string{"main.go", "handler.go", "service.ts", "component.tsx", "README.md"},
+			input:    buildDiff("main.go", "handler.go", "service.ts", "component.tsx"),
+			wantKept: []string{"main.go", "handler.go", "service.ts", "component.tsx"},
 			wantGone: []string{},
+		},
+		{
+			name:     "Markdown and documentation files are excluded",
+			input:    buildDiff("app.go", "README.md", "CHANGELOG.md", ".codesight/overview.md", "docs/plans/plan.md"),
+			wantKept: []string{"app.go"},
+			wantGone: []string{"README.md", "CHANGELOG.md", ".codesight/overview.md", "docs/plans/plan.md"},
 		},
 	}
 
