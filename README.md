@@ -20,7 +20,7 @@
 - 🔍 **AI Code Review** — Analyzes your PR diff using Llama 3.3 70B via Groq for bugs, security issues, and structural problems
 - 📝 **Inline Comments** — Posts review comments directly on the relevant lines in your PR
 - 🧹 **Smart Deduplication** — Skips posting comments that already exist on the same line with identical content
-- ♻️ **Auto-Resolve Outdated** — Automatically deletes bot comments on lines that have been fixed
+- ♻️ **Auto-Resolve & Reopen** — Marks bot review threads as resolved once their issue is fixed (or no longer reproduced), and reopens a resolved thread if the issue comes back — history is preserved instead of deleted
 - 📦 **Diff Chunking** — Splits large diffs into token-safe chunks to handle PRs of any size
 - 🚫 **Noise Filtering** — Excludes lockfiles, generated code, binary assets, vendor directories, documentation, and markdown files
 - 🎯 **Hallucination Guard** — Filters out AI comments on lines that weren't actually modified
@@ -141,24 +141,24 @@ PR Opened / Push
         │
         ▼
 ┌─────────────────┐
-│ Fetch Existing   │───→ Get current bot comments on PR
-│ Comments         │
+│ Fetch Existing   │───→ Get bot review threads via GraphQL
+│ Threads          │     (paginated, includes resolved state)
 └───────┬─────────┘
         │
    ┌────┴────┐
    │         │
    ▼         ▼
-┌──────┐  ┌──────────┐
-│Dedup │  │Auto-     │
-│      │  │Resolve   │
-│Skip  │  │Delete    │
-│dupes │  │outdated  │
-└──┬───┘  └──────────┘
-   │
+┌──────┐  ┌────────────┐
+│Dedup │  │Reconcile   │
+│      │  │• resolve   │──→ issue fixed / no longer reproduced
+│Skip  │  │  outdated  │
+│dupes │  │• reopen    │──→ resolved thread whose issue regressed
+└──┬───┘  │  regressed │
+   │      └────────────┘
    ▼
 ┌─────────────────┐
 │ Submit New       │───→ Post only unique, valid comments
-│ Comments         │
+│ Comments         │     (banner attached on first review only)
 └─────────────────┘
 ```
 
