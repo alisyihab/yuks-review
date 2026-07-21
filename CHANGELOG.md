@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0](https://github.com/saranahq/senvia-reviewer/compare/v1.4.0...v1.5.0) (2026-07-21)
+
+
+### Features
+
+* **reviewer:** add severity-based review summaries ([3dad3f4](https://github.com/saranahq/senvia-reviewer/commit/3dad3f4de57767d523c6b8f43e59b5ede2edd30b))
+* **reviewer:** add severity-based review summaries ([ff71e6e](https://github.com/saranahq/senvia-reviewer/commit/ff71e6e86920e6951b2145bd73c091906b41dac8))
+
 ## [1.4.0](https://github.com/saranahq/senvia-reviewer/compare/v1.3.2...v1.4.0) (2026-07-21)
 
 
