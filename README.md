@@ -1,0 +1,197 @@
+<div align="center">
+
+# 🤖 Senvia AI Reviewer
+
+**Automated AI-powered code review for your Pull Requests**
+
+[![GitHub Action](https://img.shields.io/badge/GitHub_Action-v1-2088FF?logo=github-actions&logoColor=white)](https://github.com/saranahq/senvia-reviewer)
+[![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Powered by Groq](https://img.shields.io/badge/Powered_by-Groq-F55036?logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiPjwvc3ZnPg==)](https://groq.com)
+
+*Catch bugs, security holes, and design problems before they hit production.*
+
+</div>
+
+---
+
+## ✨ Features
+
+- 🔍 **AI Code Review** — Analyzes your PR diff using Llama 3.3 70B via Groq for bugs, security issues, and structural problems
+- 📝 **Inline Comments** — Posts review comments directly on the relevant lines in your PR
+- 🧹 **Smart Deduplication** — Skips posting comments that already exist on the same line with identical content
+- ♻️ **Auto-Resolve Outdated** — Automatically deletes bot comments on lines that have been fixed
+- 📦 **Diff Chunking** — Splits large diffs into token-safe chunks to handle PRs of any size
+- 🚫 **Noise Filtering** — Excludes lockfiles, generated code, binary assets, vendor directories, documentation, and markdown files
+- 🎯 **Hallucination Guard** — Filters out AI comments on lines that weren't actually modified
+
+## 🚀 Quick Start
+
+Add this workflow to your repository at `.github/workflows/ai-review.yml`:
+
+```yaml
+name: AI Pull Request Reviewer
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run AI Code Reviewer
+        uses: saranahq/senvia-reviewer@v1
+        with:
+          groq-api-key: ${{ secrets.GROQ_API_KEY }}
+```
+
+That's it! Every PR will now get an AI-powered code review. 🎉
+
+## ⚙️ Configuration
+
+### Inputs
+
+| Input | Description | Required | Default |
+|-------|-------------|----------|---------|
+| `groq-api-key` | Your [Groq API Key](https://console.groq.com/keys) | ✅ | — |
+| `github-token` | GitHub token for posting reviews | ❌ | `${{ github.token }}` |
+| `ai-model` | Groq model to use | ❌ | `llama-3.3-70b-versatile` |
+
+### Example with Custom Model
+
+```yaml
+- name: Run AI Code Reviewer
+  uses: saranahq/senvia-reviewer@v1
+  with:
+    groq-api-key: ${{ secrets.GROQ_API_KEY }}
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    ai-model: llama-3.1-8b-instant
+```
+
+### Getting a Groq API Key
+
+1. Go to [console.groq.com](https://console.groq.com)
+2. Sign up or log in
+3. Navigate to **API Keys** and create a new key
+4. Add it as `GROQ_API_KEY` in your repository's **Settings → Secrets and variables → Actions**
+
+## 🏗️ Architecture
+
+Built with **Clean Architecture** principles in Go:
+
+```
+.
+├── main.go                         # Entry point
+├── action.yml                      # GitHub Action definition
+└── internal/
+    ├── domain/                     # Core types & interfaces
+    │   ├── config.go               # Config struct
+    │   └── review.go              # AIComment, DiffParser, GitHubClient interfaces
+    ├── infra/                      # Infrastructure implementations
+    │   ├── ai/
+    │   │   └── groq.go            # Groq API client
+    │   ├── config/
+    │   │   └── env.go             # Environment variable loader
+    │   ├── diff/
+    │   │   └── parser.go          # Diff parser, filter & chunker
+    │   └── github/
+    │       └── client.go          # GitHub API client
+    └── usecase/
+        └── review.go              # Review orchestration logic
+```
+
+## 🔄 Review Flow
+
+```
+PR Opened / Push
+       │
+       ▼
+┌─────────────────┐
+│  Fetch PR Diff   │
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐     Excluded:
+│  Filter Diff     │───→ lockfiles, binaries, docs,
+└───────┬─────────┘     vendor, .codesight/, .md
+        │
+        ▼
+┌─────────────────┐
+│  Chunk Diff      │───→ Split into ≤8000 token chunks
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐
+│  AI Review       │───→ Groq Llama 3.3 70B per chunk
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐
+│ Hallucination    │───→ Drop comments on unmodified lines
+│ Filter           │
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐
+│ Fetch Existing   │───→ Get current bot comments on PR
+│ Comments         │
+└───────┬─────────┘
+        │
+   ┌────┴────┐
+   │         │
+   ▼         ▼
+┌──────┐  ┌──────────┐
+│Dedup │  │Auto-     │
+│      │  │Resolve   │
+│Skip  │  │Delete    │
+│dupes │  │outdated  │
+└──┬───┘  └──────────┘
+   │
+   ▼
+┌─────────────────┐
+│ Submit New       │───→ Post only unique, valid comments
+│ Comments         │
+└─────────────────┘
+```
+
+## 📋 Excluded Files
+
+The following are automatically excluded from review to save tokens and reduce noise:
+
+| Category | Examples |
+|----------|----------|
+| **Lockfiles** | `go.sum`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `composer.lock` |
+| **Binary & Assets** | `.png`, `.jpg`, `.svg`, `.woff`, `.pdf`, `.xlsx` |
+| **Generated Code** | `*_mock.go`, `*_gen.go`, `*.pb.go`, `*.min.js`, `*.min.css` |
+| **Vendor / Deps** | `vendor/`, `node_modules/`, `dist/`, `build/`, `out/` |
+| **Documentation** | `.codesight/`, `docs/`, `*.md` |
+
+## 🧪 Running Tests
+
+```bash
+go test ./...
+```
+
+## 📄 License
+
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+
+## 👤 Author
+
+**alisyihab** — [@alisyihab](https://github.com/alisyihab)
+
+---
+
+<div align="center">
+
+Made with ❤️ by [Senvia](https://github.com/saranahq)
+
+</div>
