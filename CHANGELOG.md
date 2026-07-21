@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/saranahq/senvia-reviewer/compare/v1.3.0...v1.3.1) (2026-07-21)
+
+
+### Bug Fixes
+
+* **github:** broaden bot user detection in FetchReviewComments ([3fe52b7](https://github.com/saranahq/senvia-reviewer/commit/3fe52b75ecf2ad41af62bc2ea1dae89029eb703b))
+
 ## [1.3.0](https://github.com/saranahq/senvia-reviewer/compare/v1.2.0...v1.3.0) (2026-07-21)
 
 
