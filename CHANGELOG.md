@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/saranahq/senvia-reviewer/compare/v1.2.0...v1.3.0) (2026-07-21)
+
+
+### Features
+
+* add comment deduplication and auto-resolve for outdated reviews ([6f3f2f5](https://github.com/saranahq/senvia-reviewer/commit/6f3f2f52c0c40e1e5a5ec34f4b15737526798fa1))
+
 ## [1.2.0](https://github.com/saranahq/senvia-reviewer/compare/v1.1.1...v1.2.0) (2026-07-21)
 
 
