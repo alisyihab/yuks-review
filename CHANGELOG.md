@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/saranahq/senvia-reviewer/compare/v1.1.1...v1.2.0) (2026-07-21)
+
+
+### Features
+
+* add diff chunking and extended file exclusions to prevent token limit errors ([c84d039](https://github.com/saranahq/senvia-reviewer/commit/c84d039c49534b7e6070aea57dac921a9525a81a))
+
 ## [1.1.1](https://github.com/saranahq/senvia-reviewer/compare/v1.1.0...v1.1.1) (2026-07-20)
 
 
