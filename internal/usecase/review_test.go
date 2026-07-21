@@ -25,7 +25,7 @@ func (m *mockDiffParser) ParseModifiedLines(diff string) map[string]map[int]bool
 	return m.modifiedLines
 }
 
-func (m *mockDiffParser) FilterDiff(diff string) string {
+func (m *mockDiffParser) FilterDiff(diff string, excludePaths, includePaths []string) string {
 	return m.filteredDiff
 }
 
@@ -87,8 +87,9 @@ func (m *mockGitHubClient) UnresolveReviewThread(cfg *domain.Config, threadID st
 
 func TestReviewUseCase_Execute(t *testing.T) {
 	defaultCfg := &domain.Config{
-		PRNumber: 42,
-		RepoName: "org/repo",
+		PRNumber:      42,
+		RepoName:      "org/repo",
+		MaxDiffTokens: 8000,
 	}
 
 	t.Run("Success with comment filtering", func(t *testing.T) {

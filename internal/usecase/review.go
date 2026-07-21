@@ -36,7 +36,7 @@ func (u *ReviewUseCase) Execute() error {
 	}
 
 	// Filter diff (large diff mitigation)
-	filteredDiff := u.diffParser.FilterDiff(rawDiff)
+	filteredDiff := u.diffParser.FilterDiff(rawDiff, cfg.ExcludePaths, cfg.IncludePaths)
 	if strings.TrimSpace(filteredDiff) == "" {
 		fmt.Println("No code changes to review. Exiting gracefully.")
 		return nil
@@ -44,10 +44,8 @@ func (u *ReviewUseCase) Execute() error {
 
 	fmt.Println("Sending diff to AI Client for review...")
 
-	// Split diff into chunks that fit within the token limit.
-	// Reserve ~4000 tokens for the system prompt + response, leaving ~8000 for diff content.
-	const maxDiffTokens = 8000
-	diffChunks := u.diffParser.ChunkDiff(filteredDiff, maxDiffTokens)
+	// Split diff into chunks that fit within the configured token budget.
+	diffChunks := u.diffParser.ChunkDiff(filteredDiff, cfg.MaxDiffTokens)
 	fmt.Printf("Diff split into %d chunk(s) for review.\n", len(diffChunks))
 
 	var aiComments []domain.AIComment

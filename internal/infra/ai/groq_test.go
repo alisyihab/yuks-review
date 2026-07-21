@@ -5,11 +5,84 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/senvia/senvia-reviewer/internal/domain"
 )
+
+func TestGetReviewsRetry(t *testing.T) {
+	t.Run("Retries transient 5xx then succeeds", func(t *testing.T) {
+		var calls atomic.Int32
+		okBody := `{"choices":[{"message":{"content":"{\"comments\": []}"}}]}`
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if calls.Add(1) <= 2 {
+				w.WriteHeader(http.StatusInternalServerError)
+				w.Write([]byte("temporary failure"))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(okBody))
+		}))
+		defer server.Close()
+
+		client := NewGroqClient(server.URL, 5*time.Second, 3, time.Millisecond)
+		cfg := &domain.Config{GroqAPIKey: "gsk_test", AIModel: "llama-test"}
+
+		if _, err := client.GetReviews(cfg, "diff ..."); err != nil {
+			t.Fatalf("expected success after retries, got %v", err)
+		}
+		if got := calls.Load(); got != 3 {
+			t.Errorf("expected 3 attempts (2 failures + 1 success), got %d", got)
+		}
+	})
+
+	t.Run("Does not retry non-retryable 4xx", func(t *testing.T) {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte("bad request"))
+		}))
+		defer server.Close()
+
+		client := NewGroqClient(server.URL, 5*time.Second, 3, time.Millisecond)
+		cfg := &domain.Config{GroqAPIKey: "gsk_test", AIModel: "llama-test"}
+
+		if _, err := client.GetReviews(cfg, "diff ..."); err == nil {
+			t.Fatal("expected error on 400, got nil")
+		}
+		if got := calls.Load(); got != 1 {
+			t.Errorf("expected exactly 1 attempt (no retry on 400), got %d", got)
+		}
+	})
+
+	t.Run("Gives up after exhausting retries", func(t *testing.T) {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte("rate limited"))
+		}))
+		defer server.Close()
+
+		client := NewGroqClient(server.URL, 5*time.Second, 2, time.Millisecond)
+		cfg := &domain.Config{GroqAPIKey: "gsk_test", AIModel: "llama-test"}
+
+		_, err := client.GetReviews(cfg, "diff ...")
+		if err == nil {
+			t.Fatal("expected error after exhausting retries, got nil")
+		}
+		if !strings.Contains(err.Error(), "groq api error 429") {
+			t.Errorf("expected 429 error, got %v", err)
+		}
+		if got := calls.Load(); got != 3 {
+			t.Errorf("expected 3 attempts (1 + 2 retries), got %d", got)
+		}
+	})
+}
 
 func TestCleanJSONResponse(t *testing.T) {
 	tests := []struct {
@@ -97,7 +170,7 @@ func TestGetReviews(t *testing.T) {
 		}))
 		defer server.Close()
 
-		client := NewGroqClient(server.URL, 5*time.Second)
+		client := NewGroqClient(server.URL, 5*time.Second, 0, 0)
 
 		cfg := &domain.Config{
 			GroqAPIKey: "gsk_test",
@@ -114,6 +187,52 @@ func TestGetReviews(t *testing.T) {
 		}
 	})
 
+	t.Run("LanguageInstructionsAndTemperature", func(t *testing.T) {
+		mockResponse := `{"choices":[{"message":{"content":"{\"comments\": []}"}}]}`
+
+		var gotSystemPrompt string
+		var gotTemperature float64
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var payload struct {
+				Temperature float64             `json:"temperature"`
+				Messages    []map[string]string `json:"messages"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				t.Errorf("failed to decode request body: %v", err)
+				return
+			}
+			gotTemperature = payload.Temperature
+			if len(payload.Messages) > 0 {
+				gotSystemPrompt = payload.Messages[0]["content"]
+			}
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(mockResponse))
+		}))
+		defer server.Close()
+
+		client := NewGroqClient(server.URL, 5*time.Second, 0, 0)
+		cfg := &domain.Config{
+			GroqAPIKey:         "gsk_test",
+			AIModel:            "llama-test",
+			Language:           "id",
+			ReviewInstructions: "Prioritize security issues.",
+			Temperature:        0.5,
+		}
+
+		if _, err := client.GetReviews(cfg, "diff ..."); err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if gotTemperature != 0.5 {
+			t.Errorf("expected temperature 0.5 in payload, got %v", gotTemperature)
+		}
+		if !strings.Contains(gotSystemPrompt, "Indonesian") {
+			t.Errorf("expected system prompt to request Indonesian, got %q", gotSystemPrompt)
+		}
+		if !strings.Contains(gotSystemPrompt, "Prioritize security issues.") {
+			t.Errorf("expected system prompt to include review instructions, got %q", gotSystemPrompt)
+		}
+	})
+
 	t.Run("APIError", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
@@ -121,7 +240,7 @@ func TestGetReviews(t *testing.T) {
 		}))
 		defer server.Close()
 
-		client := NewGroqClient(server.URL, 5*time.Second)
+		client := NewGroqClient(server.URL, 5*time.Second, 0, 0)
 
 		cfg := &domain.Config{
 			GroqAPIKey: "gsk_test",

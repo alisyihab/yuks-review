@@ -65,9 +65,9 @@ func (p *Parser) ParseModifiedLines(diff string) map[string]map[int]bool {
 }
 
 // isExcludedFile reports whether a diff block header refers to a file
-// that should be skipped to reduce token usage sent to the AI model.
-// It covers: lockfiles, generated files, test files, binary/asset files,
-// and vendor/dependency directories.
+// that should be skipped by default to reduce token usage sent to the AI
+// model. It covers: lockfiles, generated files, binary/asset files,
+// vendor/dependency directories, and documentation.
 func isExcludedFile(header string) bool {
 	// Exact filename matches (lockfiles and known generated files)
 	exactNames := []string{
@@ -153,7 +153,14 @@ func isExcludedFile(header string) bool {
 	return false
 }
 
-func (p *Parser) FilterDiff(diff string) string {
+// FilterDiff removes diff blocks that should not be sent to the AI model.
+//
+// When includePaths is non-empty the parser runs in whitelist mode: only
+// blocks whose header matches one of includePaths are kept, and the built-in
+// default exclusions are bypassed (the caller has taken explicit control).
+// Otherwise the built-in default exclusions apply. In both modes any block
+// matching excludePaths is dropped — a custom exclude always wins.
+func (p *Parser) FilterDiff(diff string, excludePaths, includePaths []string) string {
 	var kept []string
 	blocks := strings.Split(diff, "diff --git ")
 	for _, block := range blocks {
@@ -162,11 +169,34 @@ func (p *Parser) FilterDiff(diff string) string {
 		}
 		lines := strings.SplitN(block, "\n", 2)
 		header := lines[0]
-		if !isExcludedFile(header) {
+		if keepBlock(header, excludePaths, includePaths) {
 			kept = append(kept, "diff --git "+block)
 		}
 	}
 	return strings.Join(kept, "")
+}
+
+// keepBlock decides whether a diff block with the given header survives
+// filtering. See FilterDiff for the precedence rules.
+func keepBlock(header string, excludePaths, includePaths []string) bool {
+	if matchesAny(header, excludePaths) {
+		return false
+	}
+	if len(includePaths) > 0 {
+		return matchesAny(header, includePaths)
+	}
+	return !isExcludedFile(header)
+}
+
+// matchesAny reports whether header contains any of the given (non-empty)
+// substring patterns.
+func matchesAny(header string, patterns []string) bool {
+	for _, pat := range patterns {
+		if pat != "" && strings.Contains(header, pat) {
+			return true
+		}
+	}
+	return false
 }
 
 // estimateTokens provides a conservative token count estimate.

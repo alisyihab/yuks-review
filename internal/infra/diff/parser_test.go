@@ -180,7 +180,7 @@ func TestFilterDiff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := parser.FilterDiff(tt.input)
+			result := parser.FilterDiff(tt.input, nil, nil)
 			for _, f := range tt.wantKept {
 				if !strings.Contains(result, f) {
 					t.Errorf("expected %q to be kept in filtered diff, but it was removed", f)
@@ -193,6 +193,48 @@ func TestFilterDiff(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFilterDiffCustomPaths(t *testing.T) {
+	parser := NewParser()
+
+	t.Run("Custom exclude paths are dropped on top of defaults", func(t *testing.T) {
+		input := buildDiff("main.go", "internal/migrations/001_init.sql", "handler.go")
+		result := parser.FilterDiff(input, []string{"migrations/"}, nil)
+		if !strings.Contains(result, "main.go") || !strings.Contains(result, "handler.go") {
+			t.Error("expected source files to be kept")
+		}
+		if strings.Contains(result, "migrations/") {
+			t.Error("expected custom-excluded migrations path to be dropped")
+		}
+	})
+
+	t.Run("Include paths act as a whitelist and bypass default exclusions", func(t *testing.T) {
+		// docs/*.md would normally be excluded by default; the whitelist opts it
+		// back in while dropping everything not matching the include patterns.
+		input := buildDiff("main.go", "docs/guide.md", "internal/api/handler.go")
+		result := parser.FilterDiff(input, nil, []string{"docs/", "internal/api/"})
+		if !strings.Contains(result, "docs/guide.md") {
+			t.Error("expected whitelisted docs file to be kept despite default exclusion")
+		}
+		if !strings.Contains(result, "internal/api/handler.go") {
+			t.Error("expected whitelisted source file to be kept")
+		}
+		if strings.Contains(result, "main.go") {
+			t.Error("expected non-whitelisted file to be dropped")
+		}
+	})
+
+	t.Run("Custom exclude wins over include", func(t *testing.T) {
+		input := buildDiff("internal/api/handler.go", "internal/api/handler_test.go")
+		result := parser.FilterDiff(input, []string{"_test.go"}, []string{"internal/api/"})
+		if !strings.Contains(result, "internal/api/handler.go") {
+			t.Error("expected non-excluded whitelisted file to be kept")
+		}
+		if strings.Contains(result, "handler_test.go") {
+			t.Error("expected custom exclude to win over include")
+		}
+	})
 }
 
 // buildDiff constructs a minimal synthetic diff containing the given file paths.

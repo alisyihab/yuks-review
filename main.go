@@ -17,7 +17,7 @@ func main() {
 
 	configLoader := config.NewEnvLoader()
 	diffParser := diff.NewParser()
-	aiClient := ai.NewGroqClient("", 30*time.Second)
+	aiClient := ai.NewGroqClient("", 30*time.Second, 3, 2*time.Second)
 	githubClient := github.NewClient("", 15*time.Second)
 
 	uc := usecase.NewReviewUseCase(configLoader, diffParser, aiClient, githubClient)
