@@ -145,8 +145,11 @@ func TestSubmitPRReview(t *testing.T) {
 					if c.Side != "RIGHT" {
 						t.Errorf("expected comment side 'RIGHT', got '%s'", c.Side)
 					}
-					if c.Body != "Fix this bug" {
-						t.Errorf("expected comment body 'Fix this bug', got '%s'", c.Body)
+					if !strings.Contains(c.Body, "Fix this bug") {
+						t.Errorf("expected comment body to contain 'Fix this bug', got '%s'", c.Body)
+					}
+					if !strings.Contains(c.Body, "High") || !strings.Contains(c.Body, "Bug") {
+						t.Errorf("expected comment body to include severity/category badge, got '%s'", c.Body)
 					}
 				}
 			}
@@ -165,7 +168,7 @@ func TestSubmitPRReview(t *testing.T) {
 		}
 
 		comments := []domain.AIComment{
-			{FilePath: "main.go", Line: 10, Comment: "Fix this bug"},
+			{Path: "main.go", Line: 10, Severity: domain.SeverityHigh, Category: domain.CategoryBug, Title: "Bug", Body: "Fix this bug", Confidence: 90},
 		}
 
 		err := client.SubmitPRReview(cfg, comments, "Automated summary banner.")
@@ -190,7 +193,7 @@ func TestSubmitPRReview(t *testing.T) {
 		}
 
 		comments := []domain.AIComment{
-			{FilePath: "main.go", Line: 10, Comment: "Fix this bug"},
+			{Path: "main.go", Line: 10, Severity: domain.SeverityHigh, Category: domain.CategoryBug, Title: "Bug", Body: "Fix this bug", Confidence: 90},
 		}
 
 		err := client.SubmitPRReview(cfg, comments, "")

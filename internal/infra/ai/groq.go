@@ -39,7 +39,7 @@ func NewGroqClient(baseURL string, timeout time.Duration, maxRetries int, retryB
 }
 
 type aiResponseWrapper struct {
-	Comments []domain.AIComment `json:"comments"`
+	Findings []domain.AIComment `json:"findings"`
 }
 
 func cleanJSONResponse(raw string) string {
@@ -74,7 +74,22 @@ func languageName(lang string) string {
 // configured comment language and any project-specific review instructions.
 func buildSystemPrompt(cfg *domain.Config) string {
 	lang := languageName(cfg.Language)
-	prompt := fmt.Sprintf("You are a senior code reviewer. Analyze the git diff and look for bugs, security holes, and structural design problems. Write the text of every comment in %s. Return your comments STRICTLY in JSON format matching this schema: {\"comments\": [{\"file_path\": \"string\", \"line\": number, \"comment\": \"string in %s\"}]}. If no issues are found, return {\"comments\": []}.", lang, lang)
+	prompt := fmt.Sprintf(`You are a senior code reviewer prioritizing, in order: correctness, security, reliability, performance, maintainability. Analyze the git diff and report meaningful engineering findings only. Do not comment on formatting, personal coding style, naming preferences, or other subjective opinions.
+
+Write the "title" and "body" of every finding in %s. Return STRICTLY valid JSON and nothing else, matching this schema:
+{"findings": [{"path": "string", "line": number, "severity": "critical|high|medium|low|info", "category": "security|bug|performance|maintainability|architecture|readability|testing|reliability", "title": "string", "body": "string in %s", "confidence": number}]}
+If no issues are found, return {"findings": []}.
+
+Severity guide:
+- critical: authentication bypass, authorization bypass, remote code execution, secrets exposure, data corruption or loss, severe production outage.
+- high: SQL injection, XSS, SSRF, command injection, race conditions, crashes/panics, missing authorization checks, dangerous business logic flaws.
+- medium: missing error handling, possible nil pointer dereference, performance bottlenecks, resource leaks, transaction or retry issues, edge-case failures.
+- low: maintainability or readability improvements, small code duplication, minor refactoring opportunities.
+- info: optional suggestions such as best practices, documentation improvements, or cleaner implementation ideas.
+
+Each finding must belong to exactly one category, and include a confidence score between 0 and 100 (90-100 very confident, 75-89 reasonably confident; avoid reporting below 75 unless the issue is obvious).
+
+Do not report issues outside modified lines, invent line numbers, review files not included in the diff, or report duplicate findings.`, lang, lang)
 
 	if instructions := strings.TrimSpace(cfg.ReviewInstructions); instructions != "" {
 		prompt += "\n\nAdditional project-specific review guidelines to follow:\n" + instructions
@@ -179,5 +194,5 @@ func (c *GroqClient) GetReviews(cfg *domain.Config, diff string) ([]domain.AICom
 		return nil, fmt.Errorf("failed to parse AI JSON response: %w, raw response: %s", err, cleanJSON)
 	}
 
-	return wrapper.Comments, nil
+	return wrapper.Findings, nil
 }
