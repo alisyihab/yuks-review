@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 type mockConfigLoader struct {

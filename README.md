@@ -1,10 +1,10 @@
 <div align="center">
 
-# 🤖 Senvia AI Reviewer
+# 🤖 Yuks Review
 
 **Automated AI-powered code review for your Pull Requests**
 
-[![GitHub Action](https://img.shields.io/badge/GitHub_Action-v1-2088FF?logo=github-actions&logoColor=white)](https://github.com/saranahq/senvia-reviewer)
+[![GitHub Action](https://img.shields.io/badge/GitHub_Action-v1-2088FF?logo=github-actions&logoColor=white)](https://github.com/alisyihab/yuks-review)
 [![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Powered by Groq](https://img.shields.io/badge/Powered_by-Groq-F55036?logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiPjwvc3ZnPg==)](https://groq.com)
@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run AI Code Reviewer
-        uses: saranahq/senvia-reviewer@v1
+        uses: alisyihab/yuks-review@v1
         with:
           groq-api-key: ${{ secrets.GROQ_API_KEY }}
 ```
@@ -81,7 +81,7 @@ That's it! Every PR will now get an AI-powered code review. 🎉
 
 ```yaml
 - name: Run AI Code Reviewer
-  uses: saranahq/senvia-reviewer@v1
+  uses: alisyihab/yuks-review@v1
   with:
     groq-api-key: ${{ secrets.GROQ_API_KEY }}
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -92,7 +92,7 @@ That's it! Every PR will now get an AI-powered code review. 🎉
 
 ```yaml
 - name: Run AI Code Reviewer
-  uses: saranahq/senvia-reviewer@v1
+  uses: alisyihab/yuks-review@v1
   with:
     groq-api-key: ${{ secrets.GROQ_API_KEY }}
     language: id
@@ -107,7 +107,7 @@ That's it! Every PR will now get an AI-powered code review. 🎉
 Every review submission includes a summary like this as the top-level GitHub review comment, alongside the inline, severity-badged findings:
 
 ```
-🤖 Senvia AI Review Summary
+🤖 Yuks Review Summary
 
 Score: ★★★★☆ (91/100)
 Overall: Good
@@ -244,7 +244,7 @@ The following are automatically excluded from review to save tokens and reduce n
 Customize this with `exclude-paths` (add more patterns) or `include-paths` (whitelist — only matching files are reviewed, and the defaults above are bypassed so you can, for example, opt documentation back in):
 
 ```yaml
-- uses: saranahq/senvia-reviewer@v1
+- uses: alisyihab/yuks-review@v1
   with:
     groq-api-key: ${{ secrets.GROQ_API_KEY }}
     exclude-paths: |
@@ -271,6 +271,6 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 <div align="center">
 
-Made with ❤️ by [Senvia](https://github.com/saranahq)
+Made with ❤️ by [alisyihab](https://github.com/alisyihab)
 
 </div>

@@ -5,11 +5,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/senvia/senvia-reviewer/internal/infra/ai"
-	"github.com/senvia/senvia-reviewer/internal/infra/config"
-	"github.com/senvia/senvia-reviewer/internal/infra/diff"
-	"github.com/senvia/senvia-reviewer/internal/infra/github"
-	"github.com/senvia/senvia-reviewer/internal/usecase"
+	"github.com/alisyihab/yuks-review/internal/infra/ai"
+	"github.com/alisyihab/yuks-review/internal/infra/config"
+	"github.com/alisyihab/yuks-review/internal/infra/diff"
+	"github.com/alisyihab/yuks-review/internal/infra/github"
+	"github.com/alisyihab/yuks-review/internal/usecase"
 )
 
 func main() {

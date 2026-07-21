@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 type GroqClient struct {

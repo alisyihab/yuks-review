@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 func TestFetchPRDiff(t *testing.T) {
@@ -23,8 +23,8 @@ func TestFetchPRDiff(t *testing.T) {
 				t.Errorf("expected Accept header 'application/vnd.github.diff', got '%s'", accept)
 			}
 			userAgent := r.Header.Get("User-Agent")
-			if userAgent != "senvia-reviewer-action" {
-				t.Errorf("expected User-Agent header 'senvia-reviewer-action', got '%s'", userAgent)
+			if userAgent != "yuks-review-action" {
+				t.Errorf("expected User-Agent header 'yuks-review-action', got '%s'", userAgent)
 			}
 
 			expectedPath := "/repos/org/repo/pulls/42"
@@ -104,8 +104,8 @@ func TestSubmitPRReview(t *testing.T) {
 				t.Errorf("expected Accept header 'application/vnd.github+json', got '%s'", accept)
 			}
 			userAgent := r.Header.Get("User-Agent")
-			if userAgent != "senvia-reviewer-action" {
-				t.Errorf("expected User-Agent header 'senvia-reviewer-action', got '%s'", userAgent)
+			if userAgent != "yuks-review-action" {
+				t.Errorf("expected User-Agent header 'yuks-review-action', got '%s'", userAgent)
 			}
 
 			expectedPath := "/repos/org/repo/pulls/42/reviews"

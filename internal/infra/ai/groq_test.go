@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 func TestGetReviewsRetry(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 type EnvLoader struct{}

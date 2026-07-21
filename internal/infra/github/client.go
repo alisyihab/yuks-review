@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/senvia/senvia-reviewer/internal/domain"
+	"github.com/alisyihab/yuks-review/internal/domain"
 )
 
 type Client struct {
@@ -36,7 +36,7 @@ func (c *Client) FetchPRDiff(cfg *domain.Config) (string, error) {
 
 	req.Header.Set("Authorization", "Bearer "+cfg.GitHubToken)
 	req.Header.Set("Accept", "application/vnd.github.diff")
-	req.Header.Set("User-Agent", "senvia-reviewer-action")
+	req.Header.Set("User-Agent", "yuks-review-action")
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -98,7 +98,7 @@ func (c *Client) SubmitPRReview(cfg *domain.Config, aiComments []domain.AICommen
 
 	req.Header.Set("Authorization", "Bearer "+cfg.GitHubToken)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "senvia-reviewer-action")
+	req.Header.Set("User-Agent", "yuks-review-action")
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -158,7 +158,7 @@ func (c *Client) graphQL(cfg *domain.Config, query string, variables map[string]
 	req.Header.Set("Authorization", "Bearer "+cfg.GitHubToken)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "senvia-reviewer-action")
+	req.Header.Set("User-Agent", "yuks-review-action")
 
 	resp, err := c.client.Do(req)
 	if err != nil {
