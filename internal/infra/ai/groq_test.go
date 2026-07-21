@@ -15,7 +15,7 @@ import (
 func TestGetReviewsRetry(t *testing.T) {
 	t.Run("Retries transient 5xx then succeeds", func(t *testing.T) {
 		var calls atomic.Int32
-		okBody := `{"choices":[{"message":{"content":"{\"comments\": []}"}}]}`
+		okBody := `{"choices":[{"message":{"content":"{\"findings\": []}"}}]}`
 
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if calls.Add(1) <= 2 {
@@ -92,23 +92,23 @@ func TestCleanJSONResponse(t *testing.T) {
 	}{
 		{
 			name:     "No markdown",
-			input:    `{"comments":[]}`,
-			expected: `{"comments":[]}`,
+			input:    `{"findings":[]}`,
+			expected: `{"findings":[]}`,
 		},
 		{
 			name:     "Markdown with json",
-			input:    "```json\n{\"comments\":[]}\n```",
-			expected: `{"comments":[]}`,
+			input:    "```json\n{\"findings\":[]}\n```",
+			expected: `{"findings":[]}`,
 		},
 		{
 			name:     "Markdown without json",
-			input:    "```\n{\"comments\":[]}\n```",
-			expected: `{"comments":[]}`,
+			input:    "```\n{\"findings\":[]}\n```",
+			expected: `{"findings":[]}`,
 		},
 		{
 			name:     "Whitespace",
-			input:    "   \n```json\n{\"comments\":[]}\n``` \n  ",
-			expected: `{"comments":[]}`,
+			input:    "   \n```json\n{\"findings\":[]}\n``` \n  ",
+			expected: `{"findings":[]}`,
 		},
 	}
 
@@ -128,7 +128,7 @@ func TestGetReviews(t *testing.T) {
 			"choices": [
 				{
 					"message": {
-						"content": "{\"comments\": [{\"file_path\": \"main.go\", \"line\": 10, \"comment\": \"Consider renaming this variable.\"}]}"
+						"content": "{\"findings\": [{\"path\": \"main.go\", \"line\": 10, \"severity\": \"low\", \"category\": \"readability\", \"title\": \"Naming\", \"body\": \"Consider renaming this variable.\", \"confidence\": 90}]}"
 					}
 				}
 			]
@@ -182,13 +182,16 @@ func TestGetReviews(t *testing.T) {
 			t.Fatalf("expected no error, got %v", err)
 		}
 
-		if len(comments) != 1 || comments[0].FilePath != "main.go" || comments[0].Line != 10 || comments[0].Comment != "Consider renaming this variable." {
+		if len(comments) != 1 || comments[0].Path != "main.go" || comments[0].Line != 10 || comments[0].Body != "Consider renaming this variable." {
 			t.Errorf("unexpected comments result: %+v", comments)
+		}
+		if comments[0].Severity != domain.SeverityLow || comments[0].Category != domain.CategoryReadability || comments[0].Confidence != 90 {
+			t.Errorf("unexpected severity/category/confidence: %+v", comments[0])
 		}
 	})
 
 	t.Run("LanguageInstructionsAndTemperature", func(t *testing.T) {
-		mockResponse := `{"choices":[{"message":{"content":"{\"comments\": []}"}}]}`
+		mockResponse := `{"choices":[{"message":{"content":"{\"findings\": []}"}}]}`
 
 		var gotSystemPrompt string
 		var gotTemperature float64

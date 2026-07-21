@@ -84,6 +84,21 @@ func (l *EnvLoader) Load() (*domain.Config, error) {
 		maxDiffTokens = n
 	}
 
+	// Minimum AI-reported confidence (0-100) required for a finding to be
+	// reported. Defaults to 75, per the reviewer's confidence guidelines:
+	// findings below that are speculative and just add noise.
+	minConfidence := 75
+	if confStr := os.Getenv("MIN_CONFIDENCE"); confStr != "" {
+		n, err := strconv.Atoi(confStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid MIN_CONFIDENCE: %s", confStr)
+		}
+		if n < 0 || n > 100 {
+			return nil, fmt.Errorf("MIN_CONFIDENCE must be between 0 and 100, got %s", confStr)
+		}
+		minConfidence = n
+	}
+
 	return &domain.Config{
 		GroqAPIKey:         groqKey,
 		GitHubToken:        ghToken,
@@ -97,6 +112,7 @@ func (l *EnvLoader) Load() (*domain.Config, error) {
 		ExcludePaths:       excludePaths,
 		IncludePaths:       includePaths,
 		MaxDiffTokens:      maxDiffTokens,
+		MinConfidence:      minConfidence,
 	}, nil
 }
 

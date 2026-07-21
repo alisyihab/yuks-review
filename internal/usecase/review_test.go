@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/senvia/senvia-reviewer/internal/domain"
@@ -108,9 +109,9 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		ai := &mockAIClient{
 			comments: []domain.AIComment{
-				{FilePath: "main.go", Line: 10, Comment: "Valid comment"},
-				{FilePath: "main.go", Line: 12, Comment: "Hallucinated comment on unmodified line"},
-				{FilePath: "other.go", Line: 5, Comment: "Hallucinated comment on unmodified file"},
+				{Path: "main.go", Line: 10, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Valid comment", Confidence: 90},
+				{Path: "main.go", Line: 12, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Hallucinated comment on unmodified line", Confidence: 90},
+				{Path: "other.go", Line: 5, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Hallucinated comment on unmodified file", Confidence: 90},
 			},
 		}
 		gh := &mockGitHubClient{
@@ -133,12 +134,15 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		if len(gh.submittedComments) != 1 {
 			t.Fatalf("expected 1 submitted comment, got %d", len(gh.submittedComments))
 		}
-		if gh.submittedComments[0].FilePath != "main.go" || gh.submittedComments[0].Line != 10 {
+		if gh.submittedComments[0].Path != "main.go" || gh.submittedComments[0].Line != 10 {
 			t.Errorf("unexpected submitted comment: %+v", gh.submittedComments[0])
 		}
-		// First review (no prior bot threads) attaches the summary banner.
-		if gh.submittedSummary != reviewSummaryBanner {
-			t.Errorf("expected summary banner on first review, got %q", gh.submittedSummary)
+		// The summary body always reflects the current findings.
+		if !strings.Contains(gh.submittedSummary, "Senvia AI Review Summary") {
+			t.Errorf("expected summary body to be generated, got %q", gh.submittedSummary)
+		}
+		if !strings.Contains(gh.submittedSummary, "Medium: 1") {
+			t.Errorf("expected summary to count the 1 valid medium finding, got %q", gh.submittedSummary)
 		}
 	})
 
@@ -219,7 +223,7 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		ai := &mockAIClient{
 			comments: []domain.AIComment{
-				{FilePath: "main.go", Line: 10, Comment: "Valid comment"},
+				{Path: "main.go", Line: 10, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Valid comment", Confidence: 90},
 			},
 		}
 		gh := &mockGitHubClient{
@@ -244,8 +248,8 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		ai := &mockAIClient{
 			comments: []domain.AIComment{
-				{FilePath: "main.go", Line: 10, Comment: "Fix this bug"},
-				{FilePath: "main.go", Line: 20, Comment: "New issue found"},
+				{Path: "main.go", Line: 10, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Fix this bug", Confidence: 90},
+				{Path: "main.go", Line: 20, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "New issue found", Confidence: 90},
 			},
 		}
 		gh := &mockGitHubClient{
@@ -268,9 +272,9 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		if gh.submittedComments[0].Line != 20 {
 			t.Errorf("expected submitted comment on line 20, got %d", gh.submittedComments[0].Line)
 		}
-		// Prior bot threads exist, so the banner is suppressed on this run.
-		if gh.submittedSummary != "" {
-			t.Errorf("expected no summary banner on subsequent review, got %q", gh.submittedSummary)
+		// The summary body is generated on every run, reflecting current findings.
+		if !strings.Contains(gh.submittedSummary, "Medium: 2") {
+			t.Errorf("expected summary to count both valid medium findings, got %q", gh.submittedSummary)
 		}
 	})
 
@@ -284,7 +288,7 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		ai := &mockAIClient{
 			comments: []domain.AIComment{
-				{FilePath: "main.go", Line: 10, Comment: "Still an issue"},
+				{Path: "main.go", Line: 10, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Still an issue", Confidence: 90},
 			},
 		}
 		gh := &mockGitHubClient{
@@ -386,7 +390,7 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		}
 		ai := &mockAIClient{
 			comments: []domain.AIComment{
-				{FilePath: "main.go", Line: 10, Comment: "Fix this bug"},
+				{Path: "main.go", Line: 10, Severity: domain.SeverityMedium, Category: domain.CategoryBug, Title: "Finding", Body: "Fix this bug", Confidence: 90},
 			},
 		}
 		gh := &mockGitHubClient{
@@ -407,6 +411,42 @@ func TestReviewUseCase_Execute(t *testing.T) {
 		// The comment already exists (reopened), so nothing new is submitted.
 		if len(gh.submittedComments) != 0 {
 			t.Fatalf("expected 0 submitted comments, got %d", len(gh.submittedComments))
+		}
+	})
+
+	t.Run("Filters low-confidence and invalid severity/category findings", func(t *testing.T) {
+		cfg := &domain.Config{
+			PRNumber:      42,
+			RepoName:      "org/repo",
+			MaxDiffTokens: 8000,
+			MinConfidence: 80,
+		}
+		cl := &mockConfigLoader{cfg: cfg}
+		dp := &mockDiffParser{
+			filteredDiff: "some filtered diff",
+			modifiedLines: map[string]map[int]bool{
+				"main.go": {10: true, 20: true, 30: true},
+			},
+		}
+		ai := &mockAIClient{
+			comments: []domain.AIComment{
+				{Path: "main.go", Line: 10, Severity: domain.SeverityHigh, Category: domain.CategoryBug, Body: "Confident finding", Confidence: 95},
+				{Path: "main.go", Line: 20, Severity: domain.SeverityHigh, Category: domain.CategoryBug, Body: "Low confidence finding", Confidence: 50},
+				{Path: "main.go", Line: 30, Severity: domain.Severity("made_up"), Category: domain.CategoryBug, Body: "Invalid severity", Confidence: 95},
+			},
+		}
+		gh := &mockGitHubClient{diff: "raw diff content"}
+
+		u := NewReviewUseCase(cl, dp, ai, gh)
+		if err := u.Execute(); err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+
+		if len(gh.submittedComments) != 1 {
+			t.Fatalf("expected 1 submitted comment, got %d: %+v", len(gh.submittedComments), gh.submittedComments)
+		}
+		if gh.submittedComments[0].Line != 10 {
+			t.Errorf("expected only the confident, valid finding on line 10, got %+v", gh.submittedComments[0])
 		}
 	})
 }

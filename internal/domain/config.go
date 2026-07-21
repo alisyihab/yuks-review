@@ -13,6 +13,7 @@ type Config struct {
 	ExcludePaths       []string
 	IncludePaths       []string
 	MaxDiffTokens      int
+	MinConfidence      int
 }
 
 type ConfigLoader interface {

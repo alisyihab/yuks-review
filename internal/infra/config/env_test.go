@@ -8,7 +8,7 @@ import (
 func TestEnvLoader(t *testing.T) {
 	// Save original env values to avoid side effects
 	originalEnv := make(map[string]string)
-	keys := []string{"GROQ_API_KEY", "GITHUB_TOKEN", "PR_NUMBER", "REPO_NAME", "COMMIT_SHA", "AI_MODEL", "LANGUAGE", "REVIEW_INSTRUCTIONS", "TEMPERATURE", "EXCLUDE_PATHS", "INCLUDE_PATHS", "MAX_DIFF_TOKENS"}
+	keys := []string{"GROQ_API_KEY", "GITHUB_TOKEN", "PR_NUMBER", "REPO_NAME", "COMMIT_SHA", "AI_MODEL", "LANGUAGE", "REVIEW_INSTRUCTIONS", "TEMPERATURE", "EXCLUDE_PATHS", "INCLUDE_PATHS", "MAX_DIFF_TOKENS", "MIN_CONFIDENCE"}
 	for _, k := range keys {
 		if val, exists := os.LookupEnv(k); exists {
 			originalEnv[k] = val
@@ -29,7 +29,7 @@ func TestEnvLoader(t *testing.T) {
 	// Start from a clean slate so an ambient value for an optional variable
 	// (e.g. a stray MAX_DIFF_TOKENS in the runner's environment) cannot leak
 	// into subtests that don't set it and cause environment-dependent failures.
-	for _, k := range []string{"AI_MODEL", "LANGUAGE", "REVIEW_INSTRUCTIONS", "TEMPERATURE", "EXCLUDE_PATHS", "INCLUDE_PATHS", "MAX_DIFF_TOKENS"} {
+	for _, k := range []string{"AI_MODEL", "LANGUAGE", "REVIEW_INSTRUCTIONS", "TEMPERATURE", "EXCLUDE_PATHS", "INCLUDE_PATHS", "MAX_DIFF_TOKENS", "MIN_CONFIDENCE"} {
 		os.Unsetenv(k)
 	}
 
@@ -247,5 +247,42 @@ func TestEnvLoader(t *testing.T) {
 
 		os.Unsetenv("EXCLUDE_PATHS")
 		os.Unsetenv("INCLUDE_PATHS")
+	})
+
+	t.Run("MinConfidence", func(t *testing.T) {
+		os.Setenv("GROQ_API_KEY", "gsk_test")
+		os.Setenv("GITHUB_TOKEN", "gh_test")
+		os.Setenv("PR_NUMBER", "42")
+		os.Setenv("REPO_NAME", "org/repo")
+		os.Setenv("COMMIT_SHA", "sha123")
+
+		// Default when unset.
+		os.Unsetenv("MIN_CONFIDENCE")
+		cfg, err := loader.Load()
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if cfg.MinConfidence != 75 {
+			t.Errorf("expected default 75, got %d", cfg.MinConfidence)
+		}
+
+		// Valid custom value.
+		os.Setenv("MIN_CONFIDENCE", "90")
+		cfg, err = loader.Load()
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if cfg.MinConfidence != 90 {
+			t.Errorf("expected 90, got %d", cfg.MinConfidence)
+		}
+
+		// Invalid values must error.
+		for _, bad := range []string{"abc", "-1", "101"} {
+			os.Setenv("MIN_CONFIDENCE", bad)
+			if _, err := loader.Load(); err == nil {
+				t.Errorf("expected error for MIN_CONFIDENCE %q, got nil", bad)
+			}
+		}
+		os.Unsetenv("MIN_CONFIDENCE")
 	})
 }
