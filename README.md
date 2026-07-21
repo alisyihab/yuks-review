@@ -18,7 +18,10 @@
 ## ✨ Features
 
 - 🔍 **AI Code Review** — Analyzes your PR diff using Llama 3.3 70B via Groq for bugs, security issues, and structural problems
-- 📝 **Inline Comments** — Posts review comments directly on the relevant lines in your PR
+- 🚦 **Severity & Category Classification** — Every finding is tagged with a severity (`critical`/`high`/`medium`/`low`/`info`), a category (security, bug, performance, etc.), and a confidence score
+- 📊 **PR Review Summary** — Posts a single review-level summary with a health score, an overall recommendation (`approve`/`comment`/`request_changes`), and a severity/category breakdown
+- 🎚️ **Confidence Filtering** — Drops low-confidence findings (below `min-confidence`) so only high-signal issues get reported
+- 📝 **Inline Comments** — Posts review comments directly on the relevant lines in your PR, badged with severity/category
 - 🧹 **Smart Deduplication** — Skips posting comments that already exist on the same line with identical content
 - ♻️ **Auto-Resolve & Reopen** — Marks bot review threads as resolved once their issue is fixed (or no longer reproduced), and reopens a resolved thread if the issue comes back — history is preserved instead of deleted
 - 📦 **Diff Chunking** — Splits large diffs into token-safe chunks to handle PRs of any size
@@ -72,6 +75,7 @@ That's it! Every PR will now get an AI-powered code review. 🎉
 | `exclude-paths` | Extra path patterns to exclude, on top of the built-in defaults (comma or newline separated) | ❌ | — |
 | `include-paths` | Whitelist — if set, only matching files are reviewed and the built-in exclusions are bypassed (comma or newline separated) | ❌ | — |
 | `max-diff-tokens` | Maximum estimated tokens of diff content per AI request chunk | ❌ | `8000` |
+| `min-confidence` | Minimum AI-reported confidence (`0`–`100`) required for a finding to be reported | ❌ | `75` |
 
 ### Example with Custom Model
 
@@ -98,6 +102,34 @@ That's it! Every PR will now get an AI-powered code review. 🎉
       Flag any missing error handling in Go code.
 ```
 
+### Example Review Summary
+
+Every review submission includes a summary like this as the top-level GitHub review comment, alongside the inline, severity-badged findings:
+
+```
+🤖 Senvia AI Review Summary
+
+Score: ★★★★☆ (91/100)
+Overall: Good
+Recommendation: 💬 Comment
+
+Findings
+- 🔴 Critical: 0
+- 🟠 High: 1
+- 🟡 Medium: 2
+- 🔵 Low: 1
+- 💡 Info: 0
+
+Categories
+- Security (1)
+- Performance (1)
+- Maintainability (2)
+
+Overall Assessment
+Found 1 high, 2 medium and 1 low severity finding(s). Please address the
+critical/high severity issues before merging.
+```
+
 ### Getting a Groq API Key
 
 1. Go to [console.groq.com](https://console.groq.com)
@@ -116,7 +148,8 @@ Built with **Clean Architecture** principles in Go:
 └── internal/
     ├── domain/                     # Core types & interfaces
     │   ├── config.go               # Config struct
-    │   └── review.go              # AIComment, DiffParser, GitHubClient interfaces
+    │   ├── review.go              # AIComment, DiffParser, GitHubClient interfaces
+    │   └── summary.go             # ReviewSummary + PR-level score/recommendation
     ├── infra/                      # Infrastructure implementations
     │   ├── ai/
     │   │   └── groq.go            # Groq API client
@@ -163,6 +196,12 @@ PR Opened / Push
         │
         ▼
 ┌─────────────────┐
+│ Confidence &     │───→ Drop findings below min-confidence or with an
+│ Schema Filter    │     invalid severity/category
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐
 │ Fetch Existing   │───→ Get bot review threads via GraphQL
 │ Threads          │     (paginated, includes resolved state)
 └───────┬─────────┘
@@ -179,8 +218,14 @@ PR Opened / Push
    │      └────────────┘
    ▼
 ┌─────────────────┐
-│ Submit New       │───→ Post only unique, valid comments
-│ Comments         │     (banner attached on first review only)
+│ Build Summary    │───→ Score, overall rating, recommendation,
+│                  │     severity/category breakdown
+└───────┬─────────┘
+        │
+        ▼
+┌─────────────────┐
+│ Submit Review    │───→ Unique, valid inline comments +
+│                  │     the summary as the review body
 └─────────────────┘
 ```
 
