@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/saranahq/senvia-reviewer/compare/v1.3.2...v1.4.0) (2026-07-21)
+
+
+### Features
+
+* **reviewer:** add configurable language, prompt, temperature, path … ([0cc7799](https://github.com/saranahq/senvia-reviewer/commit/0cc77991d82617826ed8d52d298408bece548074))
+* **reviewer:** add configurable language, prompt, temperature, path filters, and token budget ([b219685](https://github.com/saranahq/senvia-reviewer/commit/b219685a0009299c411c1ea496414cce04b84c57))
+
 ## [1.3.2](https://github.com/saranahq/senvia-reviewer/compare/v1.3.1...v1.3.2) (2026-07-21)
 
 
